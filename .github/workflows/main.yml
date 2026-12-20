@@ -3,10 +3,6 @@ name: Build NuvioMobile APK
 
 on:
 workflow_dispatch:
-push:
-paths:
-- 'source.zip'
-- '.github/workflows/build.yml'
 
 
 permissions:
@@ -22,59 +18,49 @@ steps:
   - name: Checkout repository
     uses: actions/checkout@v4
 
-  - name: Set up Java 17
+  - name: Set up Java
     uses: actions/setup-java@v4
     with:
       distribution: temurin
       java-version: '17'
 
   - name: Install unzip
-    run: |
-      sudo apt-get update
-      sudo apt-get install -y unzip zip
+    run: sudo apt-get update && sudo apt-get install -y unzip
 
-  - name: Extract project ZIP
+  - name: Extract source ZIP
     run: |
       mkdir -p project
       unzip -q source.zip -d project
-      echo "Extracted project files:"
-      find project -maxdepth 3 -type f | head -100
 
   - name: Locate Gradle project
     run: |
-      SETTINGS=$(find project -name settings.gradle.kts -o -name settings.gradle | head -1)
+      SETTINGS=$(find project -type f \( -name settings.gradle.kts -o -name settings.gradle \) | head -n 1)
       if [ -z "$SETTINGS" ]; then
-        echo "ERROR: Gradle settings file not found."
+        echo "Gradle settings file not found"
         exit 1
       fi
       PROJECT_DIR=$(dirname "$SETTINGS")
       echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-      echo "Project directory: $PROJECT_DIR"
 
-  - name: Set up Gradle
-    uses: gradle/actions/setup-gradle@v4
-
-  - name: Build Android APK
-    working-directory: .
+  - name: Build APK
     run: |
       cd "$PROJECT_DIR"
       chmod +x gradlew
       ./gradlew :androidApp:assembleFullDebug --no-daemon
 
-  - name: Find APK
+  - name: Prepare APK
     run: |
       mkdir -p release
-      find "$PROJECT_DIR" -type f -name '*.apk' -exec cp {} release/NuvioMobile.apk \;
-      test -f release/NuvioMobile.apk
+      APK=$(find "$PROJECT_DIR" -type f -name '*.apk' | head -n 1)
+      test -n "$APK"
+      cp "$APK" release/NuvioMobile.apk
 
-  - name: Publish GitHub Release
+  - name: Publish Release
     uses: softprops/action-gh-release@v2
     with:
       tag_name: source-v1
       name: NuvioMobile
       files: release/NuvioMobile.apk
-      make_latest: true
       fail_on_unmatched_files: true
-
 
 
